@@ -3,7 +3,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from fsm_detector import analyze_fsm
+from fsm_detector import analyze_fsm, artifact_stem, find_rtl_files
 
 
 RULE_SEVERITY = {
@@ -17,12 +17,12 @@ RULE_SEVERITY = {
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Run Verible lint and create a Markdown RTL review report."
+        description="Run Verible lint and create Markdown RTL review reports."
     )
-    parser.add_argument("rtl_file", nargs="?", default="rtl/wv_controller.v")
-    parser.add_argument("-o", "--output", default="report.md")
-    parser.add_argument("--dot-output", default="fsm.dot")
-    parser.add_argument("--png-output", default="fsm.png")
+    parser.add_argument("rtl_path", nargs="?", default="rtl/wv_controller.v")
+    parser.add_argument("-o", "--output", default=None)
+    parser.add_argument("--dot-output", default=None)
+    parser.add_argument("--png-output", default=None)
     parser.add_argument("--no-png", action="store_true")
     return parser.parse_args()
 
@@ -58,7 +58,7 @@ def group_lint_findings(lint_output):
     return findings
 
 
-def build_report(
+def build_file_report(
     rtl_file,
     lint_output,
     tool_error,
@@ -116,45 +116,128 @@ def build_report(
     return "\n".join(report)
 
 
-def main():
-    args = parse_args()
-    rtl_path = Path(args.rtl_file)
-    output_path = Path(args.output)
+def build_summary_report(results):
+    report = [
+        "# RTL Review Summary",
+        "",
+        "| File | High | Medium | Low | Info | FSM States | FSM Transitions | Report |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
+    ]
 
-    if not rtl_path.exists():
-        raise SystemExit(f"RTL file not found: {rtl_path}")
+    for result in results:
+        findings = result["findings"]
+        report.append(
+            f"| `{result['rtl_file']}` | {len(findings['HIGH'])} | "
+            f"{len(findings['MEDIUM'])} | {len(findings['LOW'])} | "
+            f"{len(findings['INFO'])} | {len(result['states'])} | "
+            f"{len(result['transitions'])} | `{result['report']}` |"
+        )
 
-    lint_output, tool_error = run_verible(rtl_path)
+    report.extend(["", "## Notes", ""])
+    report.append("- Per-file review reports and FSM graphs are generated under `reports/`.")
+    report.append("- Files without an FSM will show zero states and transitions.")
+    report.append("")
+    return "\n".join(report)
+
+
+def review_file(rtl_file, output, dot_output, png_output, generate_png):
+    lint_output, tool_error = run_verible(rtl_file)
     states, transitions, png_status = analyze_fsm(
-        rtl_path,
-        dot_output=args.dot_output,
-        png_output=args.png_output,
-        generate_png=not args.no_png,
+        rtl_file,
+        dot_output=dot_output,
+        png_output=png_output,
+        generate_png=generate_png,
     )
 
-    if args.no_png:
+    if not generate_png:
         png_status = "disabled"
 
-    output_path.write_text(
-        build_report(
-            rtl_path,
+    Path(output).parent.mkdir(parents=True, exist_ok=True)
+    Path(output).write_text(
+        build_file_report(
+            rtl_file,
             lint_output,
             tool_error,
             states,
             transitions,
-            args.dot_output,
-            args.png_output,
+            dot_output,
+            png_output,
             png_status,
         ),
         encoding="utf-8",
     )
 
-    print(f"Generated {output_path}")
-    print(f"Generated {args.dot_output}")
-    if not png_status:
-        print(f"Generated {args.png_output}")
+    return {
+        "rtl_file": str(rtl_file),
+        "report": str(output),
+        "dot_output": str(dot_output),
+        "png_output": str(png_output),
+        "png_status": png_status,
+        "findings": group_lint_findings(lint_output),
+        "tool_error": tool_error,
+        "states": states,
+        "transitions": transitions,
+    }
+
+
+def review_path(rtl_path, output=None, dot_output=None, png_output=None, generate_png=True):
+    input_path = Path(rtl_path)
+    rtl_files = find_rtl_files(input_path)
+    if not rtl_files:
+        raise FileNotFoundError(f"No RTL files found under: {input_path}")
+
+    is_batch = input_path.is_dir() or len(rtl_files) > 1
+    results = []
+
+    for rtl_file in rtl_files:
+        stem = artifact_stem(rtl_file, input_path)
+        file_report = "reports/" + stem + "_review.md" if is_batch else (output or "report.md")
+        file_dot = dot_output or ("reports/fsm/" + stem + ".dot" if is_batch else "fsm.dot")
+        file_png = png_output or ("reports/fsm/" + stem + ".png" if is_batch else "fsm.png")
+
+        results.append(
+            review_file(
+                rtl_file,
+                output=file_report,
+                dot_output=file_dot,
+                png_output=file_png,
+                generate_png=generate_png,
+            )
+        )
+
+    if is_batch:
+        summary_output = output or "reports/rtl_review.md"
+        Path(summary_output).parent.mkdir(parents=True, exist_ok=True)
+        Path(summary_output).write_text(build_summary_report(results), encoding="utf-8")
+
+    return results
+
+
+def main():
+    args = parse_args()
+
+    try:
+        results = review_path(
+            args.rtl_path,
+            output=args.output,
+            dot_output=args.dot_output,
+            png_output=args.png_output,
+            generate_png=not args.no_png,
+        )
+    except FileNotFoundError as error:
+        raise SystemExit(str(error))
+
+    if len(results) == 1:
+        result = results[0]
+        print(f"Generated {result['report']}")
+        print(f"Generated {result['dot_output']}")
+        if not result["png_status"]:
+            print(f"Generated {result['png_output']}")
+        else:
+            print(result["png_status"])
     else:
-        print(png_status)
+        print(f"Analyzed {len(results)} RTL files")
+        print(f"Generated {args.output or 'reports/rtl_review.md'}")
 
 
 if __name__ == "__main__":

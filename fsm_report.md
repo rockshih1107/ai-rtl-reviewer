@@ -1,33 +1,6 @@
-# FSM Analysis
+# FSM Analysis Summary
 
-File: `rtl/wv_controller.v`
-
-## Detected States
-
-- IDLE
-- WRITE
-- WAIT_WRITE
-- VERIFY
-- WAIT_VERIFY
-- PULSE_RENEW
-- DONE
-
-## Detected Transitions
-
-- IDLE -> WRITE
-- IDLE -> DONE
-- IDLE -> IDLE
-- WRITE -> WAIT_WRITE
-- WAIT_WRITE -> VERIFY
-- VERIFY -> WAIT_VERIFY
-- WAIT_VERIFY -> DONE
-- WAIT_VERIFY -> PULSE_RENEW
-- PULSE_RENEW -> DONE
-- PULSE_RENEW -> WRITE
-- PULSE_RENEW -> PULSE_RENEW
-- DONE -> DONE
-
-## Graph Outputs
-
-- DOT: `fsm.dot`
-- PNG: `fsm.png`
+| File | States | Transitions | DOT | PNG |
+| --- | ---: | ---: | --- | --- |
+| `rtl/counter.v` | 0 | 0 | `reports/fsm/counter.dot` | `reports/fsm/counter.png` |
+| `rtl/wv_controller.v` | 7 | 12 | `reports/fsm/wv_controller.dot` | `reports/fsm/wv_controller.png` |

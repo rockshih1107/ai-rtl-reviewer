@@ -1,0 +1,5 @@
+digraph FSM {
+    rankdir=LR;
+    node [shape=circle];
+    no_fsm [label="No FSM detected", shape=box];
+}

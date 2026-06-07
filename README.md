@@ -10,6 +10,7 @@ The current prototype can:
 - generate a Markdown RTL review report
 - detect simple FSM states and `next_state` transitions
 - generate Graphviz DOT and PNG FSM diagrams
+- analyze either a single RTL file or a whole RTL directory
 
 ## Project Layout
 
@@ -22,7 +23,8 @@ The current prototype can:
 ├── fsm.dot                # Latest FSM graph in Graphviz DOT format
 ├── fsm.png                # Latest FSM graph image
 ├── report.md              # Latest lint report
-└── fsm_report.md          # Latest FSM report
+├── fsm_report.md          # Latest FSM report
+└── reports/               # Batch reports and per-file FSM graphs
 ```
 
 ## Requirements
@@ -45,10 +47,25 @@ Generate an RTL lint review:
 python3 review.py rtl/wv_controller.v -o report.md
 ```
 
+Generate a review for every RTL file under a directory:
+
+```bash
+python3 review.py rtl/
+```
+
+This creates a summary at `reports/rtl_review.md`, plus per-file reports and FSM
+graphs under `reports/`.
+
 Generate an FSM analysis report:
 
 ```bash
 python3 fsm_detector.py rtl/wv_controller.v -o fsm_report.md
+```
+
+Generate FSM analysis for every RTL file under a directory:
+
+```bash
+python3 fsm_detector.py rtl/
 ```
 
 If Graphviz is not installed, you can still generate text reports and DOT files:
@@ -70,6 +87,7 @@ python3 fsm_detector.py path/to/design.sv -o reports/design_fsm.md
 - `report.md` shows Verible lint findings grouped into HIGH, MEDIUM, LOW, and INFO.
 - `fsm_report.md` lists detected FSM states and transitions.
 - `fsm.dot` and `fsm.png` show the detected FSM graph.
+- `reports/rtl_review.md` summarizes directory-wide review results.
 
 ## Roadmap
 
