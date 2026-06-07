@@ -1,0 +1,16 @@
+digraph FSM {
+    rankdir=LR;
+    node [shape=circle];
+    IDLE -> WRITE;
+    IDLE -> DONE;
+    IDLE -> IDLE;
+    WRITE -> WAIT_WRITE;
+    WAIT_WRITE -> VERIFY;
+    VERIFY -> WAIT_VERIFY;
+    WAIT_VERIFY -> DONE;
+    WAIT_VERIFY -> PULSE_RENEW;
+    PULSE_RENEW -> DONE;
+    PULSE_RENEW -> WRITE;
+    PULSE_RENEW -> PULSE_RENEW;
+    DONE -> DONE;
+}
